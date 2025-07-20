@@ -1,0 +1,6 @@
+requests       # For making HTTP API calls (prices & Telegram)
+fastapi        # For creating the REST API
+uvicorn        # For running the FastAPI server
+nltk           # For sentiment analysis (VADER)
+pandas         # Optional, for data manipulation or future enhancements
+feedparser     # For parsing RSS news feeds
