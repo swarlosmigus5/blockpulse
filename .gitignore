@@ -1,0 +1,62 @@
+# Byte-compiled / cache files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environment
+venv/
+.env/
+.venv/
+
+# IDE & editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs & temporary files
+*.log
+*.tmp
+*.bak
+*.orig
+
+# Python environment files
+pip-log.txt
+pip-delete-this-directory.txt
+
+# OS-specific files
+.DS_Store
+Thumbs.db
+
+# Test/coverage files
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+.pytest_cache/
+nosetests.xml
+coverage.xml
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints
+
+# Build / Distribution
+build/
+dist/
+*.egg-info/
+.eggs/
+MANIFEST
+
+# SQLite databases or data
+*.db
+*.sqlite
+*.sqlite3
+
+# Backup files
+*.bak
+*~
+
+# Environment variables (if used)
+.env
