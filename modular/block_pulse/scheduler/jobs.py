@@ -47,13 +47,22 @@ def check_price_alerts_dynamic(current_prices):
     alerts = []
 
     for asset, current_price in current_prices.items():
-        if isinstance(current_price, (float, int)):  # Skip "Error"
+        if isinstance(current_price, (float, int)):
             last_price = last_prices.get(asset)
             if last_price:
                 change = ((current_price - last_price) / last_price) * 100
-                if abs(change) >= PRICE_CHANGE_THRESHOLD:
-                    direction = "↑" if change > 0 else "↓"
-                    alerts.append(f"{direction} *{asset} moved {change:.2f}%!* Now: *${current_price}*")
+
+                # Determine icon and color emoji
+                if change > 0:
+                    icon = "📈🟢"
+                elif change < 0:
+                    icon = "📉🔴"
+                else:
+                    icon = "➖"
+
+                alerts.append(
+                    f'{icon} <b>{asset}</b> moved {change:+.2f}%! Now: <b>${current_price}</b>'
+                )
             last_prices[asset] = current_price
 
     save_last_prices(last_prices)
@@ -65,31 +74,45 @@ def escape_markdown(text: str) -> str:
     for ch in special_chars:
         text = text.replace(ch, f"\\{ch}")
     return text
+DAILY_PRICES_FILE = "daily_prices.json"
+
+def save_daily_start_prices(prices):
+    today = datetime.now().strftime("%Y-%m-%d")
+    data = {"date": today, "prices": prices}
+    with open(DAILY_PRICES_FILE, "w") as f:
+        json.dump(data, f)
+
+def load_daily_start_prices():
+    if os.path.exists(DAILY_PRICES_FILE):
+        with open(DAILY_PRICES_FILE) as f:
+            data = json.load(f)
+        if data["date"] == datetime.now().strftime("%Y-%m-%d"):
+            return data["prices"]
+    return None
 
 def run_hourly_job():
     prices = fetch_prices()
-    news = fetch_crypto_news(limit=10)
-
-    # Price alerts
     price_alerts = check_price_alerts_dynamic(prices)
 
-    # News filtering
-    filtered_news = []
-    neutral_news = []
-    sentiment_summary = {"Positive": {}, "Negative": {}}  # Only P/N tracked
+    # Save daily start prices if it's the first run today
+    start_prices = load_daily_start_prices()
+    if not start_prices:
+        save_daily_start_prices(prices)
+        start_prices = prices
+
+    news = fetch_crypto_news(limit=10)
+
+    high_impact_news = []
+    sentiment_summary = {"Positive": {}, "Negative": {}}
 
     for headline in news:
         analysis = analyze_text(headline)
         sentiment = analysis["sentiment"]
 
-        # Track neutral separately
         if sentiment == "Neutral":
-            neutral_news.append(
-                f"🔵 {headline} (Pos: {analysis['pos']:.2f}, Neu: {analysis['neu']:.2f}, Neg: {analysis['neg']:.2f}, Score: {analysis['compound']:.2f})"
-            )
             continue
 
-        # Determine asset (BTC, ETH, etc.)
+        # Determine asset
         asset = "General"
         for key in ["BTC", "ETH", "ADA", "GOLD", "SILVER", "OIL", "COPPER"]:
             if key.lower() in headline.lower():
@@ -99,55 +122,60 @@ def run_hourly_job():
         sentiment_summary[sentiment].setdefault(asset, 0)
         sentiment_summary[sentiment][asset] += 1
 
-        # Check keyword relevance and sentiment strength
+        # Check high impact
         if not any(kw.lower() in headline.lower() for kw in KEYWORDS):
             continue
-        if abs(analysis['compound']) < 0.3:
+        if sentiment == "Positive" and analysis['compound'] < 0.15:
+            continue
+        if sentiment == "Negative" and analysis['compound'] > -0.1:
             continue
 
         emoji = "🟢" if sentiment == "Positive" else "🔴"
-        filtered_news.append(
+        news_line = (
             f"{emoji} <b>{headline}</b>\n"
             f"    <i>Sentiment:</i> <b>{sentiment}</b> "
             f"(Pos: {analysis['pos']:.2f}, Neu: {analysis['neu']:.2f}, Neg: {analysis['neg']:.2f}, Score: {analysis['compound']:.2f})"
         )
+        high_impact_news.append(news_line)
 
-    # Helper for sentiment lines
+    # Format summary
     def format_sentiment_line(label, data):
-        if not data:
-            return f"{label}: None"
-        return f"{label}: " + ", ".join([f"{asset} ({count})" for asset, count in data.items()])
+        return f"{label}: " + (", ".join([f"{asset} ({count})" for asset, count in data.items()]) if data else "None")
 
     summary_lines = [
         format_sentiment_line("🟢 Positive", sentiment_summary["Positive"]),
         format_sentiment_line("🔴 Negative", sentiment_summary["Negative"])
     ]
 
-    # Construct Telegram message
+    # Telegram message
     message_parts = []
     if price_alerts:
         message_parts.append("📊 <b>Price Movement:</b>\n" + "\n".join(price_alerts))
-    if filtered_news:
-        message_parts.append("📰 <b>High-Impact News:</b>\n" + "\n".join(filtered_news))
-    if not message_parts:
-        message_parts.append("ℹ️ <b>No high-impact positive or negative news this hour.</b>")
+    if high_impact_news:
+        message_parts.append("📰 <b>High-Impact News:</b>\n" + "\n".join(high_impact_news))
+    if not (price_alerts or high_impact_news):
+        message_parts.append("ℹ️ <b>No high-impact news or significant price movements this hour.</b>")
 
     summary_text = "\n".join(summary_lines)
     full_message = "\n\n".join(message_parts) + "\n\n" + summary_text
 
-    # Send Telegram alert
     send_alert(full_message)
 
-    # Log everything (including neutrals)
+    # Logging
     log_lines = [
         f"\n--- {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} ---",
         f"Prices: {prices}",
         "Price Alerts:" + ("\n  " + "\n  ".join(price_alerts) if price_alerts else " None"),
-        "High-Impact News:" + ("\n  " + "\n  ".join(filtered_news) if filtered_news else " None"),
-        "Neutral Headlines:" + ("\n  " + "\n  ".join(neutral_news) if neutral_news else " None"),
-        "Sentiment Summary:"
     ]
-    log_lines.extend([f"  {line}" for line in summary_lines])
+    if high_impact_news:
+        for n in high_impact_news:
+            prefix = "NEWS_POSITIVE:" if "🟢" in n else "NEWS_NEGATIVE:"
+            log_lines.append(f"{prefix} {n}")
+
+    log_lines.extend([
+        "Sentiment Summary:",
+        *[f"  {line}" for line in summary_lines]
+    ])
 
     with open("alerts.log", "a", encoding="utf-8") as log_file:
         log_file.write("\n".join(log_lines) + "\n")
