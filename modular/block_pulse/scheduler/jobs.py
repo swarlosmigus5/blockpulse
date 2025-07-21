@@ -105,7 +105,9 @@ def run_hourly_job():
     high_impact_news = []
     sentiment_summary = {"Positive": {}, "Negative": {}}
 
-    for headline in news:
+    for article in news:
+        headline = article["title"]
+        link = article["link"]
         analysis = analyze_text(headline)
         sentiment = analysis["sentiment"]
 
@@ -134,7 +136,8 @@ def run_hourly_job():
         news_line = (
             f"{emoji} <b>{headline}</b>\n"
             f"    <i>Sentiment:</i> <b>{sentiment}</b> "
-            f"(Pos: {analysis['pos']:.2f}, Neu: {analysis['neu']:.2f}, Neg: {analysis['neg']:.2f}, Score: {analysis['compound']:.2f})"
+            f"(Pos: {analysis['pos']:.2f}, Neu: {analysis['neu']:.2f}, Neg: {analysis['neg']:.2f}, Score: {analysis['compound']:.2f})\n"
+            f"    <a href='{link}'>Read Article</a>"
         )
         high_impact_news.append(news_line)
 

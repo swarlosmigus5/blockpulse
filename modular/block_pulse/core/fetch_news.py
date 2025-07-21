@@ -1,4 +1,3 @@
-# news_alert_tool/core/fetch_news.py
 import feedparser
 
 def fetch_crypto_news(limit=5):
@@ -9,16 +8,27 @@ def fetch_crypto_news(limit=5):
     ]
 
     headlines = []
+    seen_titles = set()
+
     for rss_url in feeds:
         try:
             feed = feedparser.parse(rss_url, request_headers={'User-Agent': 'Mozilla/5.0'})
             for entry in feed.entries:
-                if entry.title not in headlines:
-                    headlines.append(entry.title)
+                title = entry.get("title", "").strip()
+                link = entry.get("link", "").strip()
+
+                if title and title not in seen_titles:
+                    seen_titles.add(title)
+                    headlines.append({
+                        "title": title,
+                        "link": link
+                    })
         except Exception as e:
             print(f"Error fetching {rss_url}: {e}")
 
     return headlines[:limit]
 
 if __name__ == '__main__':
-    print(fetch_crypto_news())
+    # Test printing of news
+    for news in fetch_crypto_news():
+        print(f"{news['title']} - {news['link']}")
