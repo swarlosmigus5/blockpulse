@@ -1,30 +1,27 @@
 # block_pulse/scheduler/jobs.py
-from block_pulse.core.fetch_prices import fetch_prices
-from block_pulse.core.fetch_news import fetch_crypto_news
-from block_pulse.core.sentiment import analyze_text
-from block_pulse.core.alerts import send_alert
+from nltk.sentiment.vader import SentimentIntensityAnalyzer
+import nltk
 
-def run_hourly_job():
-    prices = fetch_prices()
-    news = fetch_crypto_news(limit=5)
+nltk.download('vader_lexicon', quiet=True)
+sia = SentimentIntensityAnalyzer()
 
-    alerts = []
-    for headline in news:
-        analysis = analyze_text(headline)
-        sentiment_tag = f"[{analysis['sentiment']}]"
-        alerts.append(f"{sentiment_tag} {headline}")
+def analyze_text(text: str):
+    score = sia.polarity_scores(text)
+    return {
+        'text': text,
+        'neg': score['neg'],
+        'neu': score['neu'],
+        'pos': score['pos'],
+        'compound': score['compound'],
+        'sentiment': sentiment_label(score)
+    }
 
-    # Send alert if there is any news
-    if alerts:
-        message = "Latest Crypto News:\n" + "\n".join(alerts)
-        send_alert(message)
-
-    print("Prices:", prices)
-    print("News & Sentiment:")
-    for line in alerts:
-        print(" -", line)
-
-    return prices
+def sentiment_label(score):
+    if score['compound'] >= 0.05:
+        return "Positive"
+    elif score['compound'] <= -0.05:
+        return "Negative"
+    return "Neutral"
 
 if __name__ == '__main__':
-    run_hourly_job()
+    print(analyze_text("Bitcoin surges as ETF approval expected"))
