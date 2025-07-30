@@ -96,6 +96,10 @@ def run_hourly_job():
 
     # Save daily start prices if it's the first run today
     start_prices = load_daily_start_prices()
+
+    # Save new start prices if:
+    # - no file exists OR
+    # - file exists but is from a previous date
     if not start_prices:
         save_daily_start_prices(prices)
         start_prices = prices
@@ -166,14 +170,18 @@ def run_hourly_job():
 
     # Logging
     log_lines = [
-        f"\n--- {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} ---",
-        f"Prices: {prices}",
-        "Price Alerts:" + ("\n  " + "\n  ".join(price_alerts) if price_alerts else " None"),
-    ]
+    f"\n--- {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} ---",
+    f"Prices: {prices}",
+    "Price Alerts:" + ("\n  " + "\n  ".join(price_alerts) if price_alerts else " None"),
+]
+
+    # Log each high-impact news item
     if high_impact_news:
         for n in high_impact_news:
-            prefix = "NEWS_POSITIVE:" if "🟢" in n else "NEWS_NEGATIVE:"
-            log_lines.append(f"{prefix} {n}")
+            if "🟢" in n:
+                log_lines.append(f"NEWS_POSITIVE: {n}")
+            elif "🔴" in n:
+                log_lines.append(f"NEWS_NEGATIVE: {n}")
 
     log_lines.extend([
         "Sentiment Summary:",
@@ -182,7 +190,6 @@ def run_hourly_job():
 
     with open("alerts.log", "a", encoding="utf-8") as log_file:
         log_file.write("\n".join(log_lines) + "\n")
-
     print("Telegram message prepared:\n", full_message)
     return prices
 
