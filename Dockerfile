@@ -6,8 +6,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy all project files
-COPY block_pulse ./block_pulse
-COPY config.py main.py .  # Include these if they exist at the root
+# Copy entire block_pulse module
+COPY modular/block_pulse ./block_pulse
 
+# Set default command (hourly job)
 CMD ["python", "-m", "block_pulse.scheduler.jobs"]
