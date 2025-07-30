@@ -1,17 +1,13 @@
-# Use a lightweight Python base image for ARM (works on Raspberry Pi 5)
 FROM python:3.11-slim
 
-# Set working directory
 WORKDIR /app
 
-# Copy project files
-COPY . .
-
 # Install dependencies
+COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Environment variables (you can override these with docker run)
-ENV PYTHONUNBUFFERED=1
+# Copy all project files
+COPY block_pulse ./block_pulse
+COPY config.py main.py .  # Include these if they exist at the root
 
-# Run the hourly job script
 CMD ["python", "-m", "block_pulse.scheduler.jobs"]
