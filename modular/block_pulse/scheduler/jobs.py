@@ -1,45 +1,21 @@
-# news_alert_tool/scheduler/jobs.py
 from block_pulse.core.fetch_prices import fetch_prices
 from block_pulse.core.fetch_news import fetch_crypto_news
 from block_pulse.core.sentiment import analyze_text
-from block_pulse.core.alerts import send_alert
+from block_pulse.core.alerts import send_report
+from block_pulse.config import KEYWORDS, PRICE_CHANGE_THRESHOLD, DAILY_PRICES_FILE, LAST_PRICES_FILE, ALERTS_LOG_FILE
+
 import os
 import json
 from datetime import datetime
 
-KEYWORDS = [
-    # Regulations & bans
-    "ban", "regulation", "lawsuit", "illegal", "restriction", "crackdown", "prohibit",
-    "SEC", "CFTC", "FBI", "DOJ", "legal action", "investigation", "compliance",
-    
-    # Positive events
-    "approval", "approved", "license", "partnership", "collaboration", "launch", 
-    "ETF", "IPO", "innovation", "expansion", "milestone", "all-time high",
-    "integration", "upgrade", "adoption", "accepts", "mainstream",
-
-    # Negative events
-    "hack", "hacked", "breach", "exploit", "vulnerability", "theft", "scam", "fraud", "exit scam",
-    "collapse", "crash", "plunge", "lawsuit", "sanction",
-
-    # Financial impact
-    "investment", "funding", "backed", "raise", "billion", "million",
-    "whale", "accumulation", "dump", "sell-off", "bullish", "bearish",
-    
-    # Market signals
-    "upgrade", "fork", "airdrop", "halving", "burn", "supply", "demand",
-    "volatility", "surge", "drop", "record"
-]
-
-PRICE_CHANGE_THRESHOLD = 0.0001  # % change for alert
-
 def load_last_prices():
-    if os.path.exists("last_prices.json"):
-        with open("last_prices.json", "r") as f:
+    if os.path.exists(LAST_PRICES_FILE):
+        with open(LAST_PRICES_FILE, "r") as f:
             return json.load(f)
     return {}
 
 def save_last_prices(prices):
-    with open("last_prices.json", "w") as f:
+    with open(LAST_PRICES_FILE, "w") as f:
         json.dump(prices, f)
 
 def check_price_alerts_dynamic(current_prices):
@@ -51,30 +27,15 @@ def check_price_alerts_dynamic(current_prices):
             last_price = last_prices.get(asset)
             if last_price:
                 change = ((current_price - last_price) / last_price) * 100
-
-                # Determine icon and color emoji
-                if change > 0:
-                    icon = "📈🟢"
-                elif change < 0:
-                    icon = "📉🔴"
+                if abs(change) >= PRICE_CHANGE_THRESHOLD:
+                    icon = "📈🟢" if change > 0 else "📉🔴"
+                    alerts.append(f'{icon} <b>{asset}</b> moved {change:+.2f}%! Now: <b>${current_price}</b>')
                 else:
-                    icon = "➖"
-
-                alerts.append(
-                    f'{icon} <b>{asset}</b> moved {change:+.2f}%! Now: <b>${current_price}</b>'
-                )
+                    alerts.append(f'📈⚫ <b>{asset}</b> no significant movement (±{change:.2f}%).')
             last_prices[asset] = current_price
 
     save_last_prices(last_prices)
     return alerts
-
-def escape_markdown(text: str) -> str:
-    # Escape special characters for MarkdownV2
-    special_chars = r"_*[]()~`>#+-=|{}.!<>"
-    for ch in special_chars:
-        text = text.replace(ch, f"\\{ch}")
-    return text
-DAILY_PRICES_FILE = "daily_prices.json"
 
 def save_daily_start_prices(prices):
     today = datetime.now().strftime("%Y-%m-%d")
@@ -86,26 +47,19 @@ def load_daily_start_prices():
     if os.path.exists(DAILY_PRICES_FILE):
         with open(DAILY_PRICES_FILE) as f:
             data = json.load(f)
-        if data["date"] == datetime.now().strftime("%Y-%m-%d"):
-            return data["prices"]
+        if data.get("date") == datetime.now().strftime("%Y-%m-%d"):
+            return data.get("prices")
     return None
 
 def run_hourly_job():
     prices = fetch_prices()
     price_alerts = check_price_alerts_dynamic(prices)
 
-    # Save daily start prices if it's the first run today
     start_prices = load_daily_start_prices()
-
-    # Save new start prices if:
-    # - no file exists OR
-    # - file exists but is from a previous date
     if not start_prices:
         save_daily_start_prices(prices)
-        start_prices = prices
 
     news = fetch_crypto_news(limit=10)
-
     high_impact_news = []
     sentiment_summary = {"Positive": {}, "Negative": {}}
 
@@ -118,7 +72,6 @@ def run_hourly_job():
         if sentiment == "Neutral":
             continue
 
-        # Determine asset
         asset = "General"
         for key in ["BTC", "ETH", "ADA", "GOLD", "SILVER", "OIL", "COPPER"]:
             if key.lower() in headline.lower():
@@ -128,7 +81,6 @@ def run_hourly_job():
         sentiment_summary[sentiment].setdefault(asset, 0)
         sentiment_summary[sentiment][asset] += 1
 
-        # Check high impact
         if not any(kw.lower() in headline.lower() for kw in KEYWORDS):
             continue
         if sentiment == "Positive" and analysis['compound'] < 0.15:
@@ -145,7 +97,6 @@ def run_hourly_job():
         )
         high_impact_news.append(news_line)
 
-    # Format summary
     def format_sentiment_line(label, data):
         return f"{label}: " + (", ".join([f"{asset} ({count})" for asset, count in data.items()]) if data else "None")
 
@@ -154,44 +105,37 @@ def run_hourly_job():
         format_sentiment_line("🔴 Negative", sentiment_summary["Negative"])
     ]
 
-    # Telegram message
     message_parts = []
     if price_alerts:
         message_parts.append("📊 <b>Price Movement:</b>\n" + "\n".join(price_alerts))
     if high_impact_news:
         message_parts.append("📰 <b>High-Impact News:</b>\n" + "\n".join(high_impact_news))
-    if not (price_alerts or high_impact_news):
-        message_parts.append("ℹ️ <b>No high-impact news or significant price movements this hour.</b>")
 
-    summary_text = "\n".join(summary_lines)
-    full_message = "\n\n".join(message_parts) + "\n\n" + summary_text
+    if not message_parts:
+        print("No important updates this hour.")
+        return
 
-    send_alert(full_message)
+    full_message = "\n\n".join(message_parts) + "\n\n" + "\n".join(summary_lines)
+    send_report("Hourly Market Report", full_message)
 
-    # Logging
     log_lines = [
-    f"\n--- {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} ---",
-    f"Prices: {prices}",
-    "Price Alerts:" + ("\n  " + "\n  ".join(price_alerts) if price_alerts else " None"),
-]
+        f"\n--- {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} ---",
+        f"Prices: {prices}",
+        "Price Alerts:" + ("\n  " + "\n  ".join(price_alerts) if price_alerts else " None")
+    ]
 
-    # Log each high-impact news item
     if high_impact_news:
         for n in high_impact_news:
-            if "🟢" in n:
-                log_lines.append(f"NEWS_POSITIVE: {n}")
-            elif "🔴" in n:
-                log_lines.append(f"NEWS_NEGATIVE: {n}")
+            for line in n.splitlines():
+                log_lines.append(("NEWS_POSITIVE: " if "🟢" in n else "NEWS_NEGATIVE: ") + line)
 
-    log_lines.extend([
-        "Sentiment Summary:",
-        *[f"  {line}" for line in summary_lines]
-    ])
+    log_lines.append("Sentiment Summary:")
+    log_lines.extend([f"  {line}" for line in summary_lines])
 
-    with open("alerts.log", "a", encoding="utf-8") as log_file:
+    with open(ALERTS_LOG_FILE, "a", encoding="utf-8") as log_file:
         log_file.write("\n".join(log_lines) + "\n")
+
     print("Telegram message prepared:\n", full_message)
-    return prices
 
 if __name__ == '__main__':
     run_hourly_job()
