@@ -30,6 +30,6 @@ KEYWORDS = [
 ]
 
 # File Storage
-DAILY_PRICES_FILE = "daily_prices.json"
-LAST_PRICES_FILE = "last_prices.json"
-ALERTS_LOG_FILE = "alerts.log"
+DAILY_PRICES_FILE = "/data/daily_prices.json"
+LAST_PRICES_FILE = "/data/last_prices.json"
+ALERTS_LOG_FILE = "/data/alerts.log"
