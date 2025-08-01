@@ -30,8 +30,6 @@ def check_price_alerts_dynamic(current_prices):
                 if abs(change) >= PRICE_CHANGE_THRESHOLD:
                     icon = "📈🟢" if change > 0 else "📉🔴"
                     alerts.append(f'{icon} <b>{asset}</b> moved {change:+.2f}%! Now: <b>${current_price}</b>')
-                else:
-                    alerts.append(f'📈⚫ <b>{asset}</b> no significant movement (±{change:.2f}%).')
             last_prices[asset] = current_price
 
     save_last_prices(last_prices)
@@ -129,7 +127,7 @@ def run_hourly_job():
             sentiment_tag = "NEWS_POSITIVE:" if "🟢" in n else "NEWS_NEGATIVE:"
             lines = n.splitlines()
             if lines:
-                log_lines.append(f"{sentiment_tag} {lines[0]}")
+                log_lines.append(f"{sentiment_tag} {lines[0]}")  # log only the headline line
 
     log_lines.append("Sentiment Summary:")
     log_lines.extend([f"  {line}" for line in summary_lines])
@@ -138,6 +136,6 @@ def run_hourly_job():
         log_file.write("\n".join(log_lines) + "\n")
 
     print("Telegram message prepared:\n", full_message)
-    
+
 if __name__ == '__main__':
     run_hourly_job()
