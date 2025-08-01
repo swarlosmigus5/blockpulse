@@ -126,8 +126,10 @@ def run_hourly_job():
 
     if high_impact_news:
         for n in high_impact_news:
-            for line in n.splitlines():
-                log_lines.append(("NEWS_POSITIVE: " if "🟢" in n else "NEWS_NEGATIVE: ") + line)
+            sentiment_tag = "NEWS_POSITIVE:" if "🟢" in n else "NEWS_NEGATIVE:"
+            lines = n.splitlines()
+            if lines:
+                log_lines.append(f"{sentiment_tag} {lines[0]}")
 
     log_lines.append("Sentiment Summary:")
     log_lines.extend([f"  {line}" for line in summary_lines])
@@ -136,6 +138,6 @@ def run_hourly_job():
         log_file.write("\n".join(log_lines) + "\n")
 
     print("Telegram message prepared:\n", full_message)
-
+    
 if __name__ == '__main__':
     run_hourly_job()
