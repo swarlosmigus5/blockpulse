@@ -30,7 +30,14 @@ def check_price_alerts_dynamic(current_prices):
                 if abs(change) >= PRICE_CHANGE_THRESHOLD:
                     icon = "📈🟢" if change > 0 else "📉🔴"
                     alerts.append(f'{icon} <b>{asset}</b> moved {change:+.2f}%! Now: <b>${current_price}</b>')
-            last_prices[asset] = current_price
+                else:
+                    # NEW: still add it, with neutral emoji ⚪
+                    alerts.append(f'⚪ <b>{asset}</b>: No significant change (±{change:.2f}%). Current: <b>${current_price}</b>')
+            else:
+                # First time asset appears, just log the current price
+                alerts.append(f'⚪ <b>{asset}</b>: No history — current price is <b>${current_price}</b>.')
+
+            last_prices[asset] = current_price  # update history
 
     save_last_prices(last_prices)
     return alerts
